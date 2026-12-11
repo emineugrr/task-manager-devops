@@ -1,12 +1,26 @@
 
 from flask import Flask, jsonify, request
 import logging
+from flask import Response, g
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+import time
 import json
 from datetime import datetime, timezone
 
 app = Flask(__name__)
 
 tasks = []
+REQUEST_COUNT = Counter(
+    "http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"]
+)
+
+REQUEST_LATENCY = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["endpoint"]
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -91,6 +105,36 @@ def internal_error(error):
         "error": "Internal server error"
     }), 500
 
+
+@app.before_request
+def start_timer():
+    g.start_time = time.perf_counter()
+
+
+@app.after_request
+def record_metrics(response):
+    if request.path != "/metrics":
+        endpoint = request.url_rule.rule if request.url_rule else "unknown"
+
+        REQUEST_COUNT.labels(
+            method=request.method,
+            endpoint=endpoint,
+            status=str(response.status_code)
+        ).inc()
+
+        REQUEST_LATENCY.labels(
+            endpoint=endpoint
+        ).observe(time.perf_counter() - g.start_time)
+
+    return response
+
+
+@app.route("/metrics")
+def metrics():
+    return Response(
+        generate_latest(),
+        content_type=CONTENT_TYPE_LATEST
+    )
 
 if __name__ == "__main__":
     log_event("INFO", "Task Manager API started")
