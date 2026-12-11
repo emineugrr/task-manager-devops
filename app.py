@@ -4,6 +4,7 @@ import logging
 from flask import Response, g
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 import time
+import os
 import json
 from datetime import datetime, timezone
 
@@ -28,6 +29,18 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger("task-manager")
+log_dir = os.getenv("LOG_DIR", "logs")
+os.makedirs(log_dir, exist_ok=True)
+
+file_handler = logging.FileHandler(
+    os.path.join(log_dir, "app.log")
+)
+
+file_handler.setFormatter(
+    logging.Formatter("%(message)s")
+)
+
+logger.addHandler(file_handler)
 
 
 def log_event(level, message):

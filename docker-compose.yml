@@ -1,10 +1,13 @@
-
 services:
   app:
     build: .
     image: esof401-task-manager:1.0
     ports:
       - "127.0.0.1:8000:8000"
+    environment:
+      LOG_DIR: /logs
+    volumes:
+      - app-logs:/logs
     restart: unless-stopped
 
   prometheus:
@@ -28,8 +31,48 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
+      - loki
+    restart: unless-stopped
+
+  loki-init:
+    image: grafana/loki:3.5.0
+    user: "0"
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R 10001:10001 /tmp/loki"]
+    volumes:
+      - loki-data:/tmp/loki
+
+  loki:
+    image: grafana/loki:3.5.0
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/tmp/loki
+    depends_on:
+      loki-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.10.0
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - app-logs:/logs:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - app
+      - loki
     restart: unless-stopped
 
 volumes:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:
+  app-logs:

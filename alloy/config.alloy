@@ -1,0 +1,19 @@
+local.file_match "task_manager" {
+  path_targets = [
+    {
+      "__path__" = "/logs/app.log",
+      "job" = "task-manager",
+    },
+  ]
+}
+
+loki.source.file "task_manager" {
+  targets    = local.file_match.task_manager.targets
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
